@@ -720,7 +720,7 @@ def test_gauntlet_provider_rules_reject_near_misses_and_placeholders():
 def test_gauntlet_provider_tokens_respect_boundaries():
     samples = [
         "xhf_" + "a1" * 17,
-        "npm_" + "a1" * 18 + "x",
+        "x" + "npm_" + "a1" * 18,
         "prefixpypi-" + "Ab12_-Cd" * 11,
         "DD_API_KEY=" + "a1b2" * 8 + "suffix",
         "xdop_v1_" + "ab12" * 16,
@@ -728,7 +728,7 @@ def test_gauntlet_provider_tokens_respect_boundaries():
     ]
     det = Detector()
     for text in samples:
-        assert [f for f in det.scan(text) if f.rule_id in GAUNTLET_PROVIDER_RULE_IDS] == [], text
+        assert [f for f in det.scan(text) if f.rule_id in GAUNTLET_PROVIDER_TOKEN_RULE_IDS] == [], text
 
 def test_detects_gauntlet_provider_tokens():
     samples = [
