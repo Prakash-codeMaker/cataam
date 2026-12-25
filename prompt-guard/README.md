@@ -133,6 +133,19 @@ python3 -m promptguard.cli push --input evidence.jsonl
 
 The highest-leverage contribution is **detection rules**. Add a pattern to [`promptguard/rules.json`](./promptguard/rules.json) — no code changes needed — and a test case. New secret formats, regional PII, and framework-mapping refinements are all welcome. See [ARCHITECTURE.md → Rule packs](./ARCHITECTURE.md#rule-packs) and the repo [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+The provider-token rules include the documented formats below. Detection is format-based; this does not validate whether a token is active.
+
+| Provider | Recognized format |
+| --- | --- |
+| Hugging Face | `hf_` followed by 34 alphanumeric characters |
+| npm | `npm_` followed by 36 alphanumeric characters |
+| PyPI | `pypi-` followed by at least 85 URL-safe token characters |
+| Datadog | A 32-character alphanumeric value assigned to `DD_API_KEY` or `DATADOG_API_KEY` |
+| DigitalOcean | `dop_v1_` followed by 64 hexadecimal characters |
+| Mailgun | `key-` followed by 32 hexadecimal characters |
+
+The tests use synthetic values only and include near-miss and placeholder cases.
+
 ```bash
 python3 tests/test_promptguard.py     # run the tests
 python3 tests/test_timing.py          # every rule must scan hostile input quickly
