@@ -650,6 +650,62 @@ def test_other_long_numbers_and_file_names_are_not_personal_data():
     assert [f.match for f in Detector().scan("mail digit@github.com or it@acme.co.uk")] == ["digit@github.com", "it@acme.co.uk"]
 
 
+
+
+# Prompt Guard Gauntlet #100: synthetic provider token formats only.
+GAUNTLET_PROVIDER_TOKEN_RULE_IDS = {
+    "huggingface-access-token",
+    "npm-access-token",
+    "pypi-api-token",
+    "datadog-api-key",
+    "digitalocean-personal-access-token",
+    "mailgun-private-api-key",
+}
+
+
+def test_detects_gauntlet_provider_tokens():
+    samples = [
+        ("huggingface-access-token", "hf_" + "a1" * 17),
+        ("npm-access-token", "npm_" + "a1" * 18),
+        ("pypi-api-token", "pypi-" + "Ab12_-Cd" * 11),
+        ("datadog-api-key", "a1b2" * 8),
+        ("digitalocean-personal-access-token", "dop_v1_" + "ab12" * 16),
+        ("mailgun-private-api-key", "key-" + "ab12" * 8),
+    ]
+    det = Detector()
+    for rule_id, token in samples:
+        if rule_id == "datadog-api-key":
+            text = f'DD_API_KEY="{token}"'
+        elif rule_id == "mailgun-private-api-key":
+            text = f'MAILGUN_API_KEY="{token}"'
+        else:
+            text = f"provider credential: {token}"
+        matches = [f for f in det.scan(text) if f.rule_id == rule_id]
+        assert len(matches) == 1 and matches[0].match == token, (rule_id, text, matches)
+
+
+def test_gauntlet_provider_tokens_reject_near_misses_and_placeholders():
+    near_misses = [
+        "hf_" + "a1" * 16 + "a",                    # 33 chars after prefix; expected 34
+        "npm_" + "a1" * 17 + "a",                   # 35 chars after prefix; expected 36
+        "pypi-" + "Ab12_-Cd" * 10 + "Ab12",         # 84 chars after prefix; expected >=85
+        "DD_API_KEY=" + "a1b2" * 7 + "a1b",         # 31 chars; expected 32
+        "dop_v1_" + "ab12" * 15 + "ab1",            # 63 hex chars; expected 64
+        "MAILGUN_API_KEY=key-" + "ab12" * 7 + "ab1",# 31 hex chars; expected 32
+    ]
+    placeholders = [
+        "hf_xxxxxxxx",
+        "npm_<your-token>",
+        "pypi-<your-token>",
+        "DD_API_KEY=<your-token>",
+        "dop_v1_<your-token>",
+        "MAILGUN_API_KEY=key-<your-token>",
+    ]
+    det = Detector()
+    for text in near_misses + placeholders:
+        hits = [f for f in det.scan(text) if f.rule_id in GAUNTLET_PROVIDER_TOKEN_RULE_IDS]
+        assert hits == [], (text, hits)
+
 if __name__ == "__main__":
     for name, fn in list(globals().items()):
         if name.startswith("test_"):
