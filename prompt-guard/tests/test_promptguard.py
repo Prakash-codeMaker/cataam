@@ -656,12 +656,79 @@ def test_other_long_numbers_and_file_names_are_not_personal_data():
 GAUNTLET_PROVIDER_TOKEN_RULE_IDS = {
     "huggingface-access-token",
     "npm-access-token",
+    "npm-auth-token",
     "pypi-api-token",
     "datadog-api-key",
     "digitalocean-personal-access-token",
     "mailgun-private-api-key",
 }
 
+
+def test_detects_gauntlet_provider_tokens_and_redacts_them():
+    samples = [
+        ("huggingface-access-token", "hf_" + "a1" * 17, "provider credential: "),
+        ("npm-access-token", "npm_" + "a1" * 18, "provider credential: "),
+        ("npm-auth-token", "a1" * 18, "//registry.npmjs.org/:_authToken="),
+        ("pypi-api-token", "pypi-" + "Ab12_-Cd" * 11, "provider credential: "),
+        ("datadog-api-key", "a1b2" * 8, "DD_API_KEY="),
+        ("digitalocean-personal-access-token", "dop_v1_" + "ab12" * 16, "provider credential: "),
+        ("digitalocean-personal-access-token", "doo_v1_" + "ab12" * 16, "provider credential: "),
+        ("digitalocean-personal-access-token", "dor_v1_" + "ab12" * 16, "provider credential: "),
+        ("mailgun-private-api-key", "key-" + "ab12" * 8, "MAILGUN_API_KEY="),
+    ]
+    det = Detector()
+    for rule_id, token, prefix in samples:
+        text = prefix + token
+        matches = [f for f in det.scan(text) if f.rule_id == rule_id]
+        assert len(matches) == 1 and matches[0].match == token, (rule_id, text, matches)
+
+        inspected = Engine().inspect(text)
+        assert token not in inspected.redacted, (rule_id, inspected.redacted)
+        assert token not in str(inspected.event), (rule_id, inspected.event)
+
+
+def test_gauntlet_provider_rules_reject_near_misses_and_placeholders():
+    near_misses = [
+        "hf_" + "a1" * 9 + "a",
+        "npm_" + "a1" * 9 + "a",
+        "//registry.npmjs.org/:_authToken=" + "a1" * 9 + "a",
+        "pypi-" + "Ab12_-Cd" * 10 + "Ab12",
+        "DD_API_KEY=" + "a1b2" * 7 + "a1b",
+        "dop_v1_" + "ab12" * 4 + "ab1",
+        "MAILGUN_API_KEY=key-" + "ab12" * 7 + "ab1",
+    ]
+    placeholders = [
+        "hf_xxxxxxxx",
+        "hf_" + "x" * 34,
+        "npm_<your-token>",
+        "npm_" + "x" * 36,
+        "//registry.npmjs.org/:_authToken=<your-token>",
+        "pypi-<your-token>",
+        "DD_API_KEY=<your-token>",
+        "dop_v1_" + "x" * 64,
+        "doo_v1_<your-token>",
+        "dor_v1_<your-token>",
+        "MAILGUN_API_KEY=key-" + "x" * 32,
+        "MAILGUN_API_KEY=key-" + "0" * 32,
+    ]
+    det = Detector()
+    for text in near_misses + placeholders:
+        hits = [f for f in det.scan(text) if f.rule_id in GAUNTLET_PROVIDER_TOKEN_RULE_IDS]
+        assert hits == [], (text, hits)
+
+
+def test_gauntlet_provider_tokens_respect_boundaries():
+    samples = [
+        "xhf_" + "a1" * 17,
+        "npm_" + "a1" * 18 + "x",
+        "prefixpypi-" + "Ab12_-Cd" * 11,
+        "DD_API_KEY=" + "a1b2" * 8 + "suffix",
+        "xdop_v1_" + "ab12" * 16,
+        "xkey-" + "ab12" * 8,
+    ]
+    det = Detector()
+    for text in samples:
+        assert [f for f in det.scan(text) if f.rule_id in GAUNTLET_PROVIDER_RULE_IDS] == [], text
 
 def test_detects_gauntlet_provider_tokens():
     samples = [
