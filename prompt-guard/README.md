@@ -133,18 +133,18 @@ python3 -m promptguard.cli push --input evidence.jsonl
 
 The highest-leverage contribution is **detection rules**. Add a pattern to [`promptguard/rules.json`](./promptguard/rules.json) — no code changes needed — and a test case. New secret formats, regional PII, and framework-mapping refinements are all welcome. See [ARCHITECTURE.md → Rule packs](./ARCHITECTURE.md#rule-packs) and the repo [CONTRIBUTING.md](../CONTRIBUTING.md).
 
-The provider-token rules include the documented formats below. Detection is format-based; this does not validate whether a token is active.
+The provider-token rules use explicit prefixes and credential-field context to detect likely leaked credentials. A match is **format-based only**: it does not prove that a token is active, valid, or still accepted by the provider.
 
-| Provider | Recognized format |
-| --- | --- |
-| Hugging Face | `hf_` followed by 34 alphanumeric characters |
-| npm | `npm_` followed by 36 alphanumeric characters |
-| PyPI | `pypi-` followed by at least 85 URL-safe token characters |
-| Datadog | A 32-character alphanumeric value assigned to `DD_API_KEY` or `DATADOG_API_KEY` |
-| DigitalOcean | `dop_v1_` followed by 64 hexadecimal characters |
-| Mailgun | `key-` followed by 32 hexadecimal characters |
+| Provider | Detection coverage | Reference |
+| --- | --- | --- |
+| Hugging Face | `hf_` prefix; accepts token bodies of 20+ alphanumeric characters (minimum chosen for detection, not a published provider length). | [User access tokens](https://huggingface.co/docs/hub/security-tokens) |
+| npm | Legacy `npm_`-prefixed token candidates, plus hexadecimal values assigned to `_authToken` in npm configuration. Current npm docs say granular tokens are supported and legacy tokens were removed in November 2025; the prefix rule is retained for leaked historical values. | [About access tokens](https://docs.npmjs.com/about-access-tokens/) · [npm token format history](https://github.blog/changelog/2021-09-23-npm-has-a-new-access-token-format/) |
+| PyPI | `pypi-` followed by at least 85 URL-safe token characters, as specified by PyPI. | [Detecting the PyPI secret format](https://docs.pypi.org/api/secrets/) |
+| Datadog | A 32-character alphanumeric value assigned to `DD_API_KEY` or `DATADOG_API_KEY`; the variable-name requirement narrows matches. Datadog's API-key documentation does not publish a token-length specification. | [API and application keys](https://docs.datadoghq.com/account_management/api-app-keys/) |
+| DigitalOcean | Recognizes the documented `dop_v1_`, `doo_v1_`, and `dor_v1_` prefixes. A 20-character minimum is used for the variable-length body; the linked docs list prefixes but not a fixed body length. | [DigitalOcean token prefixes](https://docs.digitalocean.com/reference/api/reference/account/) |
+| Mailgun | Candidate `key-` plus 32-hex-character signature from the Gauntlet task; Mailgun's authentication docs describe API keys but do not specify this prefix or length. | [Mailgun authentication](https://documentation.mailgun.com/docs/mailgun/api-reference/mg-auth) |
 
-The tests use synthetic values only and include near-miss and placeholder cases.
+All examples and tests use synthetic values only. Tests cover positive detection, near-misses, placeholders, boundaries, and confirmation that the inspected event/redacted output does not retain the raw token.
 
 ```bash
 python3 tests/test_promptguard.py     # run the tests
